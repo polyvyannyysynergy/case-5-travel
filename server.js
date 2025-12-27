@@ -3,8 +3,6 @@ const sqlite3 = require('sqlite3').verbose();
 const bcrypt = require('bcrypt');
 const session = require('express-session');
 const bodyParser = require('body-parser');
-const path = require('path');
-const { v4: uuidv4 } = require('uuid');
 
 const app = express();
 const PORT = 3000;
@@ -20,72 +18,147 @@ app.use(session({
   cookie: { secure: false }
 }));
 
-// Инициализация базы данных
+// База данных
 const db = new sqlite3.Database('database.db');
 
+// Инициализация базы данных
 db.serialize(() => {
-  // Таблица пользователей
+  // Пользователи
   db.run(`CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL,
     email TEXT UNIQUE NOT NULL,
     password TEXT NOT NULL,
+    role TEXT DEFAULT 'user',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
 
-  // Таблица постов
-  db.run(`CREATE TABLE IF NOT EXISTS posts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL,
-    title TEXT NOT NULL,
-    content TEXT NOT NULL,
-    is_public INTEGER DEFAULT 1,
-    is_request_only INTEGER DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id)
-  )`);
-
-  // Таблица подписок
-  db.run(`CREATE TABLE IF NOT EXISTS subscriptions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    follower_id INTEGER NOT NULL,
-    following_id INTEGER NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(follower_id, following_id),
-    FOREIGN KEY (follower_id) REFERENCES users(id),
-    FOREIGN KEY (following_id) REFERENCES users(id)
-  )`);
-
-  // Таблица комментариев
-  db.run(`CREATE TABLE IF NOT EXISTS comments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    post_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
-    content TEXT NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (post_id) REFERENCES posts(id),
-    FOREIGN KEY (user_id) REFERENCES users(id)
-  )`);
-
-  // Таблица тегов
-  db.run(`CREATE TABLE IF NOT EXISTS tags (
+  // Авторы
+  db.run(`CREATE TABLE IF NOT EXISTS authors (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT UNIQUE NOT NULL
   )`);
 
-  // Таблица связи постов и тегов
-  db.run(`CREATE TABLE IF NOT EXISTS post_tags (
+  // Категории
+  db.run(`CREATE TABLE IF NOT EXISTS categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    post_id INTEGER NOT NULL,
-    tag_id INTEGER NOT NULL,
-    UNIQUE(post_id, tag_id),
-    FOREIGN KEY (post_id) REFERENCES posts(id),
-    FOREIGN KEY (tag_id) REFERENCES tags(id)
+    name TEXT UNIQUE NOT NULL
   )`);
+
+  // Книги
+  db.run(`CREATE TABLE IF NOT EXISTS books (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    author_id INTEGER NOT NULL,
+    category_id INTEGER NOT NULL,
+    year INTEGER NOT NULL,
+    description TEXT,
+    price DECIMAL(10, 2) DEFAULT 0,
+    rental_price_2w DECIMAL(10, 2) DEFAULT 0,
+    rental_price_1m DECIMAL(10, 2) DEFAULT 0,
+    rental_price_3m DECIMAL(10, 2) DEFAULT 0,
+    is_available INTEGER DEFAULT 1,
+    status TEXT DEFAULT 'available',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (author_id) REFERENCES authors(id),
+    FOREIGN KEY (category_id) REFERENCES categories(id)
+  )`);
+
+  // Аренды/покупки
+  db.run(`CREATE TABLE IF NOT EXISTS rentals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    book_id INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    rental_period TEXT,
+    start_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+    end_date DATETIME,
+    price DECIMAL(10, 2) NOT NULL,
+    status TEXT DEFAULT 'active',
+    reminder_sent INTEGER DEFAULT 0,
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (book_id) REFERENCES books(id)
+  )`);
+
+  // Создать администратора
+  db.get('SELECT * FROM users WHERE role = ?', ['admin'], (err, admin) => {
+    if (!admin) {
+      bcrypt.hash('admin123', 10, (err, hash) => {
+        if (!err) {
+          db.run('INSERT INTO users (username, email, password, role) VALUES (?, ?, ?, ?)',
+            ['admin', 'admin@library.com', hash, 'admin']);
+        }
+      });
+    }
+  });
+
+  // Тестовые данные
+  db.get('SELECT COUNT(*) as count FROM authors', [], (err, row) => {
+    if (row && row.count === 0) {
+      const authors = ['Лев Толстой', 'Фёдор Достоевский', 'Александр Пушкин', 'Антон Чехов', 'Иван Тургенев'];
+      authors.forEach(author => {
+        db.run('INSERT INTO authors (name) VALUES (?)', [author]);
+      });
+      
+      db.get('SELECT COUNT(*) as count FROM categories', [], (err, row) => {
+        if (row && row.count === 0) {
+          const categories = ['Роман', 'Детектив', 'Фантастика', 'Поэзия', 'Драма'];
+          categories.forEach(category => {
+            db.run('INSERT INTO categories (name) VALUES (?)', [category], function() {
+              // После создания всех категорий добавить книги
+              setTimeout(() => {
+                addTestBooks();
+              }, 200);
+            });
+          });
+        }
+      });
+    }
+  });
 });
 
-// Middleware для проверки авторизации
+function addTestBooks() {
+  db.get('SELECT id FROM authors WHERE name = ?', ['Лев Толстой'], (err, author) => {
+    if (author) {
+      db.get('SELECT id FROM categories WHERE name = ?', ['Роман'], (err, category) => {
+        if (category) {
+          db.run(`INSERT OR IGNORE INTO books (title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m) 
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ['Война и мир', author.id, category.id, 1869, 'Эпический роман о войне 1812 года', 1500, 200, 350, 900]);
+          db.run(`INSERT OR IGNORE INTO books (title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m) 
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ['Анна Каренина', author.id, category.id, 1877, 'Роман о трагической любви', 1200, 180, 300, 800]);
+        }
+      });
+    }
+  });
+  
+  db.get('SELECT id FROM authors WHERE name = ?', ['Фёдор Достоевский'], (err, author) => {
+    if (author) {
+      db.get('SELECT id FROM categories WHERE name = ?', ['Роман'], (err, category) => {
+        if (category) {
+          db.run(`INSERT OR IGNORE INTO books (title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m) 
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ['Преступление и наказание', author.id, category.id, 1866, 'Психологический роман о студенте Раскольникове', 1000, 150, 250, 700]);
+        }
+      });
+    }
+  });
+  
+  db.get('SELECT id FROM authors WHERE name = ?', ['Александр Пушкин'], (err, author) => {
+    if (author) {
+      db.get('SELECT id FROM categories WHERE name = ?', ['Поэзия'], (err, category) => {
+        if (category) {
+          db.run(`INSERT OR IGNORE INTO books (title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m) 
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ['Евгений Онегин', author.id, category.id, 1833, 'Роман в стихах', 800, 120, 200, 550]);
+        }
+      });
+    }
+  });
+}
+
+// Middleware
 function requireAuth(req, res, next) {
   if (req.session.userId) {
     next();
@@ -94,9 +167,15 @@ function requireAuth(req, res, next) {
   }
 }
 
-// API Routes
+function requireAdmin(req, res, next) {
+  if (req.session.userId && req.session.role === 'admin') {
+    next();
+  } else {
+    res.status(403).json({ error: 'Требуются права администратора' });
+  }
+}
 
-// Регистрация
+// API - Аутентификация
 app.post('/api/register', async (req, res) => {
   const { username, email, password } = req.body;
   
@@ -106,20 +185,19 @@ app.post('/api/register', async (req, res) => {
 
   try {
     const hashedPassword = await bcrypt.hash(password, 10);
-    
-    db.run(
-      'INSERT INTO users (username, email, password) VALUES (?, ?, ?)',
+    db.run('INSERT INTO users (username, email, password) VALUES (?, ?, ?)',
       [username, email, hashedPassword],
       function(err) {
         if (err) {
           if (err.message.includes('UNIQUE constraint')) {
-            return res.status(400).json({ error: 'Пользователь с таким именем или email уже существует' });
+            return res.status(400).json({ error: 'Пользователь уже существует' });
           }
           return res.status(500).json({ error: 'Ошибка регистрации' });
         }
         req.session.userId = this.lastID;
         req.session.username = username;
-        res.json({ success: true, userId: this.lastID, username });
+        req.session.role = 'user';
+        res.json({ success: true, userId: this.lastID, username, role: 'user' });
       }
     );
   } catch (error) {
@@ -127,7 +205,6 @@ app.post('/api/register', async (req, res) => {
   }
 });
 
-// Вход
 app.post('/api/login', (req, res) => {
   const { username, password } = req.body;
   
@@ -136,20 +213,16 @@ app.post('/api/login', (req, res) => {
   }
 
   db.get('SELECT * FROM users WHERE username = ?', [username], async (err, user) => {
-    if (err) {
-      return res.status(500).json({ error: 'Ошибка сервера' });
-    }
-    
-    if (!user) {
-      return res.status(401).json({ error: 'Неверное имя пользователя или пароль' });
-    }
+    if (err) return res.status(500).json({ error: 'Ошибка сервера' });
+    if (!user) return res.status(401).json({ error: 'Неверное имя пользователя или пароль' });
 
     try {
       const match = await bcrypt.compare(password, user.password);
       if (match) {
         req.session.userId = user.id;
         req.session.username = user.username;
-        res.json({ success: true, userId: user.id, username: user.username });
+        req.session.role = user.role;
+        res.json({ success: true, userId: user.id, username: user.username, role: user.role });
       } else {
         res.status(401).json({ error: 'Неверное имя пользователя или пароль' });
       }
@@ -159,395 +232,271 @@ app.post('/api/login', (req, res) => {
   });
 });
 
-// Выход
 app.post('/api/logout', (req, res) => {
   req.session.destroy();
   res.json({ success: true });
 });
 
-// Получить текущего пользователя
 app.get('/api/me', (req, res) => {
   if (req.session.userId) {
-    res.json({ userId: req.session.userId, username: req.session.username });
+    res.json({ userId: req.session.userId, username: req.session.username, role: req.session.role });
   } else {
     res.status(401).json({ error: 'Не авторизован' });
   }
 });
 
-// Создать пост
-app.post('/api/posts', requireAuth, (req, res) => {
-  const { title, content, isPublic, isRequestOnly, tags } = req.body;
-  const userId = req.session.userId;
+// API - Книги
+app.get('/api/books', (req, res) => {
+  const { category, author, year, sortBy } = req.query;
+  let query = `SELECT b.*, a.name as author_name, c.name as category_name
+    FROM books b
+    JOIN authors a ON b.author_id = a.id
+    JOIN categories c ON b.category_id = c.id
+    WHERE 1=1`;
+  const params = [];
 
-  if (!title || !content) {
-    return res.status(400).json({ error: 'Заголовок и содержание обязательны' });
+  if (category) {
+    query += ` AND c.name = ?`;
+    params.push(category);
+  }
+  if (author) {
+    query += ` AND a.name = ?`;
+    params.push(author);
+  }
+  if (year) {
+    query += ` AND b.year = ?`;
+    params.push(year);
   }
 
-  db.run(
-    'INSERT INTO posts (user_id, title, content, is_public, is_request_only) VALUES (?, ?, ?, ?, ?)',
-    [userId, title, content, isPublic ? 1 : 0, isRequestOnly ? 1 : 0],
-    function(err) {
-      if (err) {
-        return res.status(500).json({ error: 'Ошибка создания поста' });
-      }
-      
-      const postId = this.lastID;
-
-      // Добавить теги
-      if (tags && tags.length > 0) {
-        const tagNames = tags.filter(t => t.trim()).map(t => t.trim().toLowerCase());
-        tagNames.forEach(tagName => {
-          // Создать или получить тег
-          db.run('INSERT OR IGNORE INTO tags (name) VALUES (?)', [tagName], function() {
-            db.get('SELECT id FROM tags WHERE name = ?', [tagName], (err, tag) => {
-              if (tag) {
-                db.run('INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId, tag.id]);
-              }
-            });
-          });
-        });
-      }
-
-      res.json({ success: true, postId });
-    }
-  );
-});
-
-// Получить посты (публичные и от подписок)
-app.get('/api/posts', (req, res) => {
-  const userId = req.session.userId;
-  
-  // Получить публичные посты и посты от подписок
-  let query = `
-    SELECT DISTINCT p.*, u.username, 
-           GROUP_CONCAT(DISTINCT t.name) as tags
-    FROM posts p
-    JOIN users u ON p.user_id = u.id
-    LEFT JOIN post_tags pt ON p.id = pt.post_id
-    LEFT JOIN tags t ON pt.tag_id = t.id
-    WHERE (p.is_public = 1 AND p.is_request_only = 0)
-  `;
-
-  if (userId) {
-    query += ` OR (p.user_id IN (SELECT following_id FROM subscriptions WHERE follower_id = ?))
-               OR (p.user_id = ?)`;
-    query += ` GROUP BY p.id ORDER BY p.created_at DESC`;
-    db.all(query, [userId, userId], (err, posts) => {
-      if (err) {
-        return res.status(500).json({ error: 'Ошибка получения постов' });
-      }
-      res.json(posts);
-    });
-  } else {
-    query += ` GROUP BY p.id ORDER BY p.created_at DESC`;
-    db.all(query, [], (err, posts) => {
-      if (err) {
-        return res.status(500).json({ error: 'Ошибка получения постов' });
-      }
-      res.json(posts);
-    });
-  }
-});
-
-// Получить посты пользователя
-app.get('/api/posts/user/:userId', (req, res) => {
-  const { userId } = req.params;
-  const currentUserId = req.session.userId;
-
-  let query = `
-    SELECT p.*, u.username,
-           GROUP_CONCAT(DISTINCT t.name) as tags
-    FROM posts p
-    JOIN users u ON p.user_id = u.id
-    LEFT JOIN post_tags pt ON p.id = pt.post_id
-    LEFT JOIN tags t ON pt.tag_id = t.id
-    WHERE p.user_id = ?
-  `;
-
-  // Если не автор и не подписчик, показывать только публичные
-  if (currentUserId != userId) {
-    query += ` AND (p.is_public = 1 AND p.is_request_only = 0)`;
-    if (currentUserId) {
-      query += ` OR (p.user_id IN (SELECT following_id FROM subscriptions WHERE follower_id = ?))`;
-      query += ` GROUP BY p.id ORDER BY p.created_at DESC`;
-      db.all(query, [userId, currentUserId], (err, posts) => {
-        if (err) return res.status(500).json({ error: 'Ошибка получения постов' });
-        res.json(posts);
-      });
-      return;
-    }
+  switch(sortBy) {
+    case 'category':
+      query += ` ORDER BY c.name, b.title`;
+      break;
+    case 'author':
+      query += ` ORDER BY a.name, b.title`;
+      break;
+    case 'year':
+      query += ` ORDER BY b.year DESC, b.title`;
+      break;
+    default:
+      query += ` ORDER BY b.title`;
   }
 
-  query += ` GROUP BY p.id ORDER BY p.created_at DESC`;
-  db.all(query, [userId], (err, posts) => {
-    if (err) return res.status(500).json({ error: 'Ошибка получения постов' });
-    res.json(posts);
+  db.all(query, params, (err, books) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения книг' });
+    res.json(books);
   });
 });
 
-// Получить пост по ID (для "только по запросу")
-app.get('/api/posts/:id', (req, res) => {
+app.get('/api/books/:id', (req, res) => {
   const { id } = req.params;
-  const userId = req.session.userId;
-
-  db.get(`
-    SELECT p.*, u.username,
-           GROUP_CONCAT(DISTINCT t.name) as tags
-    FROM posts p
-    JOIN users u ON p.user_id = u.id
-    LEFT JOIN post_tags pt ON p.id = pt.post_id
-    LEFT JOIN tags t ON pt.tag_id = t.id
-    WHERE p.id = ?
-    GROUP BY p.id
-  `, [id], (err, post) => {
-    if (err) {
-      return res.status(500).json({ error: 'Ошибка получения поста' });
-    }
-    
-    if (!post) {
-      return res.status(404).json({ error: 'Пост не найден' });
-    }
-
-    // Проверка доступа
-    if (post.is_request_only && post.user_id != userId) {
-      // Проверяем подписку
-      if (!userId) {
-        return res.status(403).json({ error: 'Доступ запрещен' });
-      }
-      db.get('SELECT * FROM subscriptions WHERE follower_id = ? AND following_id = ?', 
-        [userId, post.user_id], (err, sub) => {
-        if (!sub) {
-          return res.status(403).json({ error: 'Доступ разрешен только подписчикам' });
-        }
-        res.json(post);
-      });
-    } else {
-      res.json(post);
-    }
+  db.get(`SELECT b.*, a.name as author_name, c.name as category_name
+    FROM books b
+    JOIN authors a ON b.author_id = a.id
+    JOIN categories c ON b.category_id = c.id
+    WHERE b.id = ?`, [id], (err, book) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения книги' });
+    if (!book) return res.status(404).json({ error: 'Книга не найдена' });
+    res.json(book);
   });
 });
 
-// Редактировать пост
-app.put('/api/posts/:id', requireAuth, (req, res) => {
+// API - Авторы и категории для фильтров
+app.get('/api/authors', (req, res) => {
+  db.all('SELECT DISTINCT a.* FROM authors a JOIN books b ON a.id = b.author_id ORDER BY a.name', [], (err, authors) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения авторов' });
+    res.json(authors);
+  });
+});
+
+app.get('/api/categories', (req, res) => {
+  db.all('SELECT DISTINCT c.* FROM categories c JOIN books b ON c.id = b.category_id ORDER BY c.name', [], (err, categories) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения категорий' });
+    res.json(categories);
+  });
+});
+
+// API - Аренда/покупка
+app.post('/api/books/:id/rent', requireAuth, (req, res) => {
   const { id } = req.params;
-  const { title, content, isPublic, isRequestOnly, tags } = req.body;
+  const { type, rental_period } = req.body;
   const userId = req.session.userId;
 
-  // Проверка владельца
-  db.get('SELECT user_id FROM posts WHERE id = ?', [id], (err, post) => {
-    if (err || !post) {
-      return res.status(404).json({ error: 'Пост не найден' });
-    }
-    
-    if (post.user_id != userId) {
-      return res.status(403).json({ error: 'Нет доступа к редактированию' });
+  if (!type || (type === 'rent' && !rental_period)) {
+    return res.status(400).json({ error: 'Укажите тип операции и период аренды' });
+  }
+
+  db.get('SELECT * FROM books WHERE id = ?', [id], (err, book) => {
+    if (err || !book) return res.status(404).json({ error: 'Книга не найдена' });
+    if (!book.is_available) return res.status(400).json({ error: 'Книга недоступна' });
+
+    let price = 0;
+    let endDate = null;
+
+    if (type === 'buy') {
+      price = book.price;
+    } else if (type === 'rent') {
+      const days = rental_period === '2w' ? 14 : rental_period === '1m' ? 30 : 90;
+      price = rental_period === '2w' ? book.rental_price_2w : rental_period === '1m' ? book.rental_price_1m : book.rental_price_3m;
+      endDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     }
 
-    db.run(
-      'UPDATE posts SET title = ?, content = ?, is_public = ?, is_request_only = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      [title, content, isPublic ? 1 : 0, isRequestOnly ? 1 : 0, id],
+    db.run(`INSERT INTO rentals (user_id, book_id, type, rental_period, end_date, price, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [userId, id, type, rental_period || null, endDate, price, 'active'],
       function(err) {
-        if (err) {
-          return res.status(500).json({ error: 'Ошибка обновления поста' });
+        if (err) return res.status(500).json({ error: 'Ошибка оформления заказа' });
+        if (type === 'buy') {
+          db.run('UPDATE books SET is_available = 0 WHERE id = ?', [id]);
         }
-
-        // Обновить теги
-        db.run('DELETE FROM post_tags WHERE post_id = ?', [id], () => {
-          if (tags && tags.length > 0) {
-            const tagNames = tags.filter(t => t.trim()).map(t => t.trim().toLowerCase());
-            tagNames.forEach(tagName => {
-              db.run('INSERT OR IGNORE INTO tags (name) VALUES (?)', [tagName], function() {
-                db.get('SELECT id FROM tags WHERE name = ?', [tagName], (err, tag) => {
-                  if (tag) {
-                    db.run('INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)', [id, tag.id]);
-                  }
-                });
-              });
-            });
-          }
-        });
-
-        res.json({ success: true });
+        res.json({ success: true, rentalId: this.lastID });
       }
     );
   });
 });
 
-// Удалить пост
-app.delete('/api/posts/:id', requireAuth, (req, res) => {
-  const { id } = req.params;
+app.get('/api/my-rentals', requireAuth, (req, res) => {
   const userId = req.session.userId;
+  db.all(`SELECT r.*, b.title, a.name as author_name
+    FROM rentals r
+    JOIN books b ON r.book_id = b.id
+    JOIN authors a ON b.author_id = a.id
+    WHERE r.user_id = ?
+    ORDER BY r.start_date DESC`, [userId], (err, rentals) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения аренд' });
+    res.json(rentals);
+  });
+});
 
-  db.get('SELECT user_id FROM posts WHERE id = ?', [id], (err, post) => {
-    if (err || !post) {
-      return res.status(404).json({ error: 'Пост не найден' });
-    }
-    
-    if (post.user_id != userId) {
-      return res.status(403).json({ error: 'Нет доступа к удалению' });
-    }
+// АДМИН API
+app.get('/api/admin/authors', requireAuth, requireAdmin, (req, res) => {
+  db.all('SELECT * FROM authors ORDER BY name', [], (err, authors) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения авторов' });
+    res.json(authors);
+  });
+});
 
-    db.run('DELETE FROM post_tags WHERE post_id = ?', [id], () => {
-      db.run('DELETE FROM comments WHERE post_id = ?', [id], () => {
-        db.run('DELETE FROM posts WHERE id = ?', [id], (err) => {
-          if (err) {
-            return res.status(500).json({ error: 'Ошибка удаления поста' });
-          }
-          res.json({ success: true });
-        });
+app.post('/api/admin/authors', requireAuth, requireAdmin, (req, res) => {
+  const { name } = req.body;
+  if (!name) return res.status(400).json({ error: 'Имя автора обязательно' });
+  db.run('INSERT INTO authors (name) VALUES (?)', [name], function(err) {
+    if (err) {
+      if (err.message.includes('UNIQUE constraint')) {
+        return res.status(400).json({ error: 'Автор уже существует' });
+      }
+      return res.status(500).json({ error: 'Ошибка создания автора' });
+    }
+    res.json({ success: true, authorId: this.lastID });
+  });
+});
+
+app.get('/api/admin/categories', requireAuth, requireAdmin, (req, res) => {
+  db.all('SELECT * FROM categories ORDER BY name', [], (err, categories) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения категорий' });
+    res.json(categories);
+  });
+});
+
+app.post('/api/admin/categories', requireAuth, requireAdmin, (req, res) => {
+  const { name } = req.body;
+  if (!name) return res.status(400).json({ error: 'Название категории обязательно' });
+  db.run('INSERT INTO categories (name) VALUES (?)', [name], function(err) {
+    if (err) {
+      if (err.message.includes('UNIQUE constraint')) {
+        return res.status(400).json({ error: 'Категория уже существует' });
+      }
+      return res.status(500).json({ error: 'Ошибка создания категории' });
+    }
+    res.json({ success: true, categoryId: this.lastID });
+  });
+});
+
+app.post('/api/admin/books', requireAuth, requireAdmin, (req, res) => {
+  const { title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m, status } = req.body;
+  if (!title || !author_id || !category_id || !year) {
+    return res.status(400).json({ error: 'Заполните все обязательные поля' });
+  }
+  db.run(`INSERT INTO books (title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [title, author_id, category_id, year, description || '', price || 0, rental_price_2w || 0, rental_price_1m || 0, rental_price_3m || 0, status || 'available'],
+    function(err) {
+      if (err) return res.status(500).json({ error: 'Ошибка создания книги' });
+      res.json({ success: true, bookId: this.lastID });
+    }
+  );
+});
+
+app.put('/api/admin/books/:id', requireAuth, requireAdmin, (req, res) => {
+  const { id } = req.params;
+  const { title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m, status, is_available } = req.body;
+  db.run(`UPDATE books SET title = ?, author_id = ?, category_id = ?, year = ?, description = ?, 
+    price = ?, rental_price_2w = ?, rental_price_1m = ?, rental_price_3m = ?, status = ?, is_available = ? WHERE id = ?`,
+    [title, author_id, category_id, year, description, price, rental_price_2w, rental_price_1m, rental_price_3m, status, is_available ? 1 : 0, id],
+    function(err) {
+      if (err) return res.status(500).json({ error: 'Ошибка обновления книги' });
+      res.json({ success: true });
+    }
+  );
+});
+
+app.delete('/api/admin/books/:id', requireAuth, requireAdmin, (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM books WHERE id = ?', [id], function(err) {
+    if (err) return res.status(500).json({ error: 'Ошибка удаления книги' });
+    res.json({ success: true });
+  });
+});
+
+app.get('/api/admin/rentals', requireAuth, requireAdmin, (req, res) => {
+  db.all(`SELECT r.*, b.title, u.username, a.name as author_name
+    FROM rentals r
+    JOIN books b ON r.book_id = b.id
+    JOIN users u ON r.user_id = u.id
+    JOIN authors a ON b.author_id = a.id
+    ORDER BY r.start_date DESC`, [], (err, rentals) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения аренд' });
+    res.json(rentals);
+  });
+});
+
+app.get('/api/admin/reminders', requireAuth, requireAdmin, (req, res) => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const today = new Date().toISOString().split('T')[0];
+  db.all(`SELECT r.*, b.title, u.username, u.email, a.name as author_name
+    FROM rentals r
+    JOIN books b ON r.book_id = b.id
+    JOIN users u ON r.user_id = u.id
+    JOIN authors a ON b.author_id = a.id
+    WHERE r.type = 'rent' AND r.status = 'active'
+    AND DATE(r.end_date) BETWEEN ? AND ? AND r.reminder_sent = 0
+    ORDER BY r.end_date ASC`, [today, tomorrow], (err, rentals) => {
+    if (err) return res.status(500).json({ error: 'Ошибка получения напоминаний' });
+    res.json(rentals);
+  });
+});
+
+app.post('/api/admin/reminders/:id/send', requireAuth, requireAdmin, (req, res) => {
+  const { id } = req.params;
+  db.run('UPDATE rentals SET reminder_sent = 1 WHERE id = ?', [id], function(err) {
+    if (err) return res.status(500).json({ error: 'Ошибка обновления напоминания' });
+    res.json({ success: true });
+  });
+});
+
+app.post('/api/admin/rentals/:id/complete', requireAuth, requireAdmin, (req, res) => {
+  const { id } = req.params;
+  db.get('SELECT book_id FROM rentals WHERE id = ?', [id], (err, rental) => {
+    if (err || !rental) return res.status(404).json({ error: 'Аренда не найдена' });
+    db.run('UPDATE rentals SET status = ? WHERE id = ?', ['completed', id], (err) => {
+      if (err) return res.status(500).json({ error: 'Ошибка завершения аренды' });
+      db.run('UPDATE books SET is_available = 1 WHERE id = ?', [rental.book_id], (err) => {
+        if (err) return res.status(500).json({ error: 'Ошибка обновления статуса книги' });
+        res.json({ success: true });
       });
     });
   });
 });
 
-// Подписаться на пользователя
-app.post('/api/subscribe/:userId', requireAuth, (req, res) => {
-  const { userId } = req.params;
-  const followerId = req.session.userId;
-
-  if (followerId == userId) {
-    return res.status(400).json({ error: 'Нельзя подписаться на себя' });
-  }
-
-  db.run(
-    'INSERT OR IGNORE INTO subscriptions (follower_id, following_id) VALUES (?, ?)',
-    [followerId, userId],
-    function(err) {
-      if (err) {
-        return res.status(500).json({ error: 'Ошибка подписки' });
-      }
-      res.json({ success: true });
-    }
-  );
-});
-
-// Отписаться от пользователя
-app.post('/api/unsubscribe/:userId', requireAuth, (req, res) => {
-  const { userId } = req.params;
-  const followerId = req.session.userId;
-
-  db.run(
-    'DELETE FROM subscriptions WHERE follower_id = ? AND following_id = ?',
-    [followerId, userId],
-    function(err) {
-      if (err) {
-        return res.status(500).json({ error: 'Ошибка отписки' });
-      }
-      res.json({ success: true });
-    }
-  );
-});
-
-// Проверить подписку
-app.get('/api/subscribe/:userId', requireAuth, (req, res) => {
-  const { userId } = req.params;
-  const followerId = req.session.userId;
-
-  db.get(
-    'SELECT * FROM subscriptions WHERE follower_id = ? AND following_id = ?',
-    [followerId, userId],
-    (err, subscription) => {
-      if (err) {
-        return res.status(500).json({ error: 'Ошибка проверки подписки' });
-      }
-      res.json({ subscribed: !!subscription });
-    }
-  );
-});
-
-// Получить список пользователей
-app.get('/api/users', (req, res) => {
-  db.all('SELECT id, username, created_at FROM users ORDER BY username', [], (err, users) => {
-    if (err) {
-      return res.status(500).json({ error: 'Ошибка получения пользователей' });
-    }
-    res.json(users);
-  });
-});
-
-// Добавить комментарий
-app.post('/api/posts/:id/comments', requireAuth, (req, res) => {
-  const { id } = req.params;
-  const { content } = req.body;
-  const userId = req.session.userId;
-
-  if (!content) {
-    return res.status(400).json({ error: 'Комментарий не может быть пустым' });
-  }
-
-  db.run(
-    'INSERT INTO comments (post_id, user_id, content) VALUES (?, ?, ?)',
-    [id, userId, content],
-    function(err) {
-      if (err) {
-        return res.status(500).json({ error: 'Ошибка добавления комментария' });
-      }
-      res.json({ success: true, commentId: this.lastID });
-    }
-  );
-});
-
-// Получить комментарии поста
-app.get('/api/posts/:id/comments', (req, res) => {
-  const { id } = req.params;
-
-  db.all(`
-    SELECT c.*, u.username
-    FROM comments c
-    JOIN users u ON c.user_id = u.id
-    WHERE c.post_id = ?
-    ORDER BY c.created_at ASC
-  `, [id], (err, comments) => {
-    if (err) {
-      return res.status(500).json({ error: 'Ошибка получения комментариев' });
-    }
-    res.json(comments);
-  });
-});
-
-// Получить все теги
-app.get('/api/tags', (req, res) => {
-  db.all('SELECT * FROM tags ORDER BY name', [], (err, tags) => {
-    if (err) {
-      return res.status(500).json({ error: 'Ошибка получения тегов' });
-    }
-    res.json(tags);
-  });
-});
-
-// Получить посты по тегу
-app.get('/api/posts/tag/:tagName', (req, res) => {
-  const { tagName } = req.params;
-  const userId = req.session.userId;
-
-  let query = `
-    SELECT DISTINCT p.*, u.username,
-           GROUP_CONCAT(DISTINCT t.name) as tags
-    FROM posts p
-    JOIN users u ON p.user_id = u.id
-    JOIN post_tags pt ON p.id = pt.post_id
-    JOIN tags t ON pt.tag_id = t.id
-    WHERE t.name = ? AND (p.is_public = 1 AND p.is_request_only = 0)
-  `;
-
-  if (userId) {
-    query += ` OR (p.user_id IN (SELECT following_id FROM subscriptions WHERE follower_id = ?))
-               OR (p.user_id = ?)`;
-    query += ` GROUP BY p.id ORDER BY p.created_at DESC`;
-    db.all(query, [tagName, userId, userId], (err, posts) => {
-      if (err) return res.status(500).json({ error: 'Ошибка получения постов' });
-      res.json(posts);
-    });
-  } else {
-    query += ` GROUP BY p.id ORDER BY p.created_at DESC`;
-    db.all(query, [tagName], (err, posts) => {
-      if (err) return res.status(500).json({ error: 'Ошибка получения постов' });
-      res.json(posts);
-    });
-  }
-});
-
 app.listen(PORT, () => {
   console.log(`Сервер запущен на http://localhost:${PORT}`);
 });
-

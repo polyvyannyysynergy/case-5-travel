@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Synergy Lab 3</title>
+    <title>Библиотека книг - Synergy Lab 3</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -11,14 +11,17 @@
         <div class="container">
             <div class="navbar-brand">
                 <img src="logo.png" alt="Синергия" class="navbar-logo">
-                <h1>Synergy Lab 3</h1>
+                <h1>Библиотека книг</h1>
             </div>
             <div class="nav-links" id="navLinks">
-                <a href="#" onclick="showLogin()">Войти</a>
-                <a href="#" onclick="showRegister()">Регистрация</a>
+                <a href="#" onclick="event.preventDefault(); showLogin()">Войти</a>
+                <a href="#" onclick="event.preventDefault(); showRegister()">Регистрация</a>
             </div>
             <div class="user-info" id="userInfo" style="display: none;">
                 <span id="usernameDisplay"></span>
+                <a href="#" onclick="event.preventDefault(); loadMyRentals()" id="myRentalsLink" style="display: none;">Мои книги</a>
+                <a href="#" onclick="event.preventDefault(); showMainContent(); loadBooks();" id="catalogLink" style="display: none;">Каталог</a>
+                <a href="#" onclick="event.preventDefault(); showAdminPanel()" id="adminLink" style="display: none;">Админ-панель</a>
                 <button onclick="logout()">Выход</button>
             </div>
         </div>
@@ -28,8 +31,8 @@
         <!-- Формы входа и регистрации -->
         <div id="authSection" class="auth-section">
             <div class="auth-tabs">
-                <button class="tab-btn active" onclick="showLogin()">Вход</button>
-                <button class="tab-btn" onclick="showRegister()">Регистрация</button>
+                <button class="tab-btn active" onclick="showLogin(event)">Вход</button>
+                <button class="tab-btn" onclick="showRegister(event)">Регистрация</button>
             </div>
 
             <div id="loginForm" class="auth-form">
@@ -54,60 +57,157 @@
             </div>
         </div>
 
-        <!-- Основной контент -->
+        <!-- Основной контент пользователя -->
         <div id="mainContent" style="display: none;">
-            <!-- Боковая панель -->
             <aside class="sidebar">
-                <button class="btn-primary" onclick="showCreatePost()">➕ Создать пост</button>
-                <div class="sidebar-section">
-                    <h3>Пользователи</h3>
-                    <div id="usersList"></div>
-                </div>
-                <div class="sidebar-section">
-                    <h3>Теги</h3>
-                    <div id="tagsList"></div>
-                </div>
-            </aside>
-
-            <!-- Основная область -->
-            <main class="main-content">
-                <div class="posts-header">
-                    <h2>Лента постов</h2>
-                    <select id="sortSelect" onchange="loadPosts()">
-                        <option value="newest">Сначала новые</option>
-                        <option value="oldest">Сначала старые</option>
-                        <option value="tags">По тегам</option>
+                <h3>Фильтры</h3>
+                <div class="filter-section">
+                    <label>Категория:</label>
+                    <select id="filterCategory" onchange="applyFilters()">
+                        <option value="">Все категории</option>
                     </select>
                 </div>
-                <div id="postsContainer"></div>
+                <div class="filter-section">
+                    <label>Автор:</label>
+                    <select id="filterAuthor" onchange="applyFilters()">
+                        <option value="">Все авторы</option>
+                    </select>
+                </div>
+                <div class="filter-section">
+                    <label>Год:</label>
+                    <input type="number" id="filterYear" placeholder="Год написания" onchange="applyFilters()">
+                </div>
+                <div class="filter-section">
+                    <label>Сортировка:</label>
+                    <select id="sortBy" onchange="applyFilters()">
+                        <option value="title">По названию</option>
+                        <option value="category">По категории</option>
+                        <option value="author">По автору</option>
+                        <option value="year">По году</option>
+                    </select>
+                </div>
+                <button class="btn-primary" onclick="clearFilters()">Сбросить фильтры</button>
+            </aside>
+
+            <main class="main-content">
+                <div class="books-header">
+                    <h2>Каталог книг</h2>
+                </div>
+                <div id="booksContainer"></div>
             </main>
+        </div>
+
+        <!-- Админ-панель -->
+        <div id="adminPanel" style="display: none;">
+            <div class="admin-tabs">
+                <button class="tab-btn active" onclick="showAdminTab('books', event)">Книги</button>
+                <button class="tab-btn" onclick="showAdminTab('authors', event)">Авторы</button>
+                <button class="tab-btn" onclick="showAdminTab('categories', event)">Категории</button>
+                <button class="tab-btn" onclick="showAdminTab('rentals', event)">Аренды</button>
+                <button class="tab-btn" onclick="showAdminTab('reminders', event)">Напоминания</button>
+            </div>
+
+            <div id="adminBooksTab" class="admin-tab-content">
+                <div class="admin-header">
+                    <h2>Управление книгами</h2>
+                    <button class="btn-primary" onclick="showCreateBookModal()">Добавить книгу</button>
+                </div>
+                <div id="adminBooksContainer"></div>
+            </div>
+
+            <div id="adminAuthorsTab" class="admin-tab-content" style="display: none;">
+                <div class="admin-header">
+                    <h2>Управление авторами</h2>
+                    <button class="btn-primary" onclick="showCreateAuthorModal()">Добавить автора</button>
+                </div>
+                <div id="adminAuthorsContainer"></div>
+            </div>
+
+            <div id="adminCategoriesTab" class="admin-tab-content" style="display: none;">
+                <div class="admin-header">
+                    <h2>Управление категориями</h2>
+                    <button class="btn-primary" onclick="showCreateCategoryModal()">Добавить категорию</button>
+                </div>
+                <div id="adminCategoriesContainer"></div>
+            </div>
+
+            <div id="adminRentalsTab" class="admin-tab-content" style="display: none;">
+                <h2>Управление арендами</h2>
+                <div id="adminRentalsContainer"></div>
+            </div>
+
+            <div id="adminRemindersTab" class="admin-tab-content" style="display: none;">
+                <h2>Напоминания об окончании аренды</h2>
+                <div id="adminRemindersContainer"></div>
+            </div>
         </div>
     </div>
 
-    <!-- Модальное окно создания/редактирования поста -->
-    <div id="postModal" class="modal" style="display: none;">
+    <!-- Модальное окно просмотра книги -->
+    <div id="bookModal" class="modal" style="display: none;">
         <div class="modal-content">
-            <span class="close" onclick="closePostModal()">&times;</span>
-            <h2 id="modalTitle">Создать пост</h2>
-            <form id="postForm" onsubmit="handlePostSubmit(event)">
-                <input type="text" id="postTitle" placeholder="Заголовок" required>
-                <textarea id="postContent" placeholder="Содержание поста" rows="10" required></textarea>
-                <div class="form-group">
-                    <label>
-                        <input type="checkbox" id="postIsPublic" checked>
-                        Публичный пост
-                    </label>
-                    <label>
-                        <input type="checkbox" id="postIsRequestOnly">
-                        Только по запросу (для подписчиков)
-                    </label>
-                </div>
-                <div class="form-group">
-                    <label>Теги (через запятую):</label>
-                    <input type="text" id="postTags" placeholder="технологии, программирование, новости">
-                </div>
+            <span class="close" onclick="closeBookModal()">&times;</span>
+            <h2 id="bookModalTitle"></h2>
+            <div id="bookModalContent"></div>
+        </div>
+    </div>
+
+    <!-- Модальное окно аренды/покупки -->
+    <div id="rentModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close" onclick="closeRentModal()">&times;</span>
+            <h2>Оформить заказ</h2>
+            <div id="rentModalContent"></div>
+        </div>
+    </div>
+
+    <!-- Модальное окно создания/редактирования книги -->
+    <div id="bookFormModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close" onclick="closeBookFormModal()">&times;</span>
+            <h2 id="bookFormTitle">Добавить книгу</h2>
+            <form id="bookForm" onsubmit="handleBookSubmit(event)">
+                <input type="text" id="bookTitle" placeholder="Название книги" required>
+                <select id="bookAuthor" required></select>
+                <select id="bookCategory" required></select>
+                <input type="number" id="bookYear" placeholder="Год написания" required>
+                <textarea id="bookDescription" placeholder="Описание" rows="5"></textarea>
+                <input type="number" id="bookPrice" placeholder="Цена покупки" step="0.01" min="0">
+                <input type="number" id="bookRental2w" placeholder="Аренда 2 недели" step="0.01" min="0">
+                <input type="number" id="bookRental1m" placeholder="Аренда 1 месяц" step="0.01" min="0">
+                <input type="number" id="bookRental3m" placeholder="Аренда 3 месяца" step="0.01" min="0">
+                <select id="bookStatus">
+                    <option value="available">Доступна</option>
+                    <option value="unavailable">Недоступна</option>
+                </select>
                 <button type="submit" class="btn-primary">Сохранить</button>
-                <button type="button" class="btn-secondary" onclick="closePostModal()">Отмена</button>
+                <button type="button" class="btn-secondary" onclick="closeBookFormModal()">Отмена</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно создания автора -->
+    <div id="authorModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close" onclick="closeAuthorModal()">&times;</span>
+            <h2>Добавить автора</h2>
+            <form onsubmit="handleAuthorSubmit(event)">
+                <input type="text" id="authorName" placeholder="Имя автора" required>
+                <button type="submit" class="btn-primary">Добавить</button>
+                <button type="button" class="btn-secondary" onclick="closeAuthorModal()">Отмена</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно создания категории -->
+    <div id="categoryModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close" onclick="closeCategoryModal()">&times;</span>
+            <h2>Добавить категорию</h2>
+            <form onsubmit="handleCategorySubmit(event)">
+                <input type="text" id="categoryName" placeholder="Название категории" required>
+                <button type="submit" class="btn-primary">Добавить</button>
+                <button type="button" class="btn-secondary" onclick="closeCategoryModal()">Отмена</button>
             </form>
         </div>
     </div>
@@ -115,4 +215,3 @@
     <script src="app.js"></script>
 </body>
 </html>
-

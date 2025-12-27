@@ -1,7 +1,7 @@
 {
-  "name": "social-network-app",
+  "name": "library-books-app",
   "version": "1.0.0",
-  "description": "Простое веб-приложение социальной сети",
+  "description": "Веб-приложение библиотеки книг с админ-панелью",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
