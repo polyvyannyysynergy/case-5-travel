@@ -1,7 +1,7 @@
 {
-  "name": "library-books-app",
+  "name": "travel-diary-app",
   "version": "1.0.0",
-  "description": "Веб-приложение библиотеки книг с админ-панелью",
+  "description": "Дневник путешествий - веб-приложение",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -11,12 +11,11 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "express": "^4.18.2",
-    "sqlite3": "^5.1.6",
     "bcrypt": "^5.1.1",
     "body-parser": "^1.20.2",
+    "express": "^4.18.2",
     "express-session": "^1.17.3",
-    "uuid": "^9.0.0"
+    "multer": "^1.4.5-lts.1",
+    "sqlite3": "^5.1.6"
   }
 }
-

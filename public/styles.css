@@ -1272,3 +1272,139 @@ body {
     -webkit-text-fill-color: transparent;
     background-clip: text;
 }
+
+/* Стили для дневника путешествий */
+.travels-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 2px solid #f3f4f6;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.travel-image {
+    width: 100%;
+    height: 200px;
+    overflow: hidden;
+    border-radius: 12px 12px 0 0;
+    margin-bottom: 1rem;
+}
+
+.travel-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    cursor: pointer;
+    transition: transform 0.3s ease;
+}
+
+.travel-image img:hover {
+    transform: scale(1.05);
+}
+
+.travel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 1rem;
+}
+
+.travel-info {
+    margin-bottom: 1rem;
+}
+
+.travel-info p {
+    margin-bottom: 0.5rem;
+    color: #4b5563;
+}
+
+.map-link {
+    display: inline-block;
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 500;
+    margin-top: 0.5rem;
+    transition: color 0.3s ease;
+}
+
+.map-link:hover {
+    color: var(--primary-dark);
+    text-decoration: underline;
+}
+
+.travel-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid #f3f4f6;
+}
+
+.travel-date {
+    color: #9ca3af;
+    font-size: 0.9rem;
+}
+
+.travel-image-full {
+    width: 100%;
+    max-height: 400px;
+    overflow: hidden;
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+}
+
+.travel-image-full img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.travel-detail {
+    line-height: 1.8;
+}
+
+.travel-detail p {
+    margin-bottom: 0.75rem;
+}
+
+.geo-section {
+    margin: 1rem 0;
+}
+
+.geo-controls {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.geo-controls input {
+    flex: 1;
+    min-width: 150px;
+}
+
+.btn-delete-small {
+    background: var(--danger);
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    font-size: 1.5rem;
+    line-height: 1;
+    transition: all 0.3s ease;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-delete-small:hover {
+    background: #dc2626;
+    transform: scale(1.1);
+}
